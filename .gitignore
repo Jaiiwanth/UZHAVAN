@@ -50,3 +50,11 @@ next-env.d.ts
 
 # local db persistence data
 db/uzhavar_pg_data.json
+
+# local tooling & editor files
+.agents/
+AGENTS.md
+CLAUDE.md
+.stitch/
+__pycache__/
+*.pyc

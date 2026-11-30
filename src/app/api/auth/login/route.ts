@@ -1,18 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, initDatabase, verifyPassword, createSessionToken, isDatabaseConfigured } from '@/lib/db';
+import { checkRateLimit, getClientIp, isValidEmail } from '@/lib/security';
 import { cookies } from 'next/headers';
 
 export async function POST(req: NextRequest) {
   try {
-    const { email, password } = await req.json();
+    const ip = getClientIp(req);
+    const rate = checkRateLimit(`login:${ip}`, 10, 15 * 60 * 1000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: 'Too many login attempts. Please try again later.' },
+        { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } }
+      );
+    }
 
-    if (!email || !password) {
-      return NextResponse.json({ error: 'Email and password are required.' }, { status: 400 });
+    const body = await req.json();
+    const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const password = typeof body?.password === 'string' ? body.password : '';
+
+    if (!email || !isValidEmail(email) || !password) {
+      return NextResponse.json({ error: 'Valid email and password are required.' }, { status: 400 });
     }
 
     if (!isDatabaseConfigured) {
       return NextResponse.json(
-        { error: 'PostgreSQL database is not configured. Please set DATABASE_URL.' },
+        { error: 'Database service is unavailable.' },
         { status: 503 }
       );
     }
@@ -27,7 +39,7 @@ export async function POST(req: NextRequest) {
       preferred_language: string;
       role: string;
       phone: string;
-    }>('SELECT * FROM users WHERE LOWER(email) = LOWER($1)', [email.trim()]);
+    }>('SELECT id, email, password_hash, full_name, preferred_language, role, phone FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1', [email]);
 
     if (users.length === 0) {
       return NextResponse.json({ error: 'Invalid email or password.' }, { status: 401 });
@@ -58,9 +70,9 @@ export async function POST(req: NextRequest) {
       phone: userRecord.phone || '',
     };
 
-    return NextResponse.json({ user, success: true });
-  } catch (err: any) {
+    return NextResponse.json({ user, success: true }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (err) {
     console.error('[API /api/auth/login Error]', err);
-    return NextResponse.json({ error: err.message || 'Login failed.' }, { status: 500 });
+    return NextResponse.json({ error: 'Authentication failed.' }, { status: 500 });
   }
 }

@@ -27,41 +27,9 @@ export type DbCropBatch = CropBatch;
 export type DbChainStage = ChainStage;
 export type DbBatchNote = BatchNote;
 
-// Client cache key for instant hydration
-const LOCAL_AUTH_KEY = 'uzhavar_current_user';
-
-function getStorage(key: string): string | null {
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      return localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  }
-  return null;
-}
-
-function setStorage(key: string, value: string): void {
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      localStorage.setItem(key, value);
-    } catch {
-      // ignore
-    }
-  }
-}
-
-function removeStorage(key: string): void {
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      localStorage.removeItem(key);
-    } catch {
-      // ignore
-    }
-  }
-}
-
 class PostgresClientService {
+  private cachedUser: UserProfile | null = null;
+
   // ==========================================
   // AUTHENTICATION (POSTGRESQL SERVER-SIDE)
   // ==========================================
@@ -72,33 +40,19 @@ class PostgresClientService {
         const res = await fetch('/api/auth/me', { credentials: 'include' });
         if (res.ok) {
           const data = await res.json();
-          if (data.user) {
-            setStorage(LOCAL_AUTH_KEY, JSON.stringify(data.user));
-            return data.user;
-          } else {
-            removeStorage(LOCAL_AUTH_KEY);
-            return null;
-          }
+          this.cachedUser = data.user || null;
+          return this.cachedUser;
         }
       } catch {
-        // Fall back to cached session if network glitch
+        return this.cachedUser;
       }
     }
-
-    const stored = getStorage(LOCAL_AUTH_KEY);
-    if (stored) {
-      try {
-        return JSON.parse(stored);
-      } catch {
-        return null;
-      }
-    }
-    return null;
+    return this.cachedUser;
   }
 
   async signInWithEmail(email: string, password: string): Promise<{ user: UserProfile | null; error: string | null }> {
     if (!email || !email.includes('@') || password.length < 6) {
-      return { user: null, error: 'Please enter a valid email and minimum 6-character password.' };
+      return { user: null, error: 'Please enter a valid email and password.' };
     }
 
     try {
@@ -111,7 +65,7 @@ class PostgresClientService {
 
       const data = await res.json();
       if (res.ok && data.user) {
-        setStorage(LOCAL_AUTH_KEY, JSON.stringify(data.user));
+        this.cachedUser = data.user;
         return { user: data.user, error: null };
       }
 
@@ -123,8 +77,8 @@ class PostgresClientService {
   }
 
   async signUpWithEmail(email: string, password: string, fullName: string): Promise<{ user: UserProfile | null; error: string | null }> {
-    if (!email || !email.includes('@') || password.length < 6) {
-      return { user: null, error: 'Please enter a valid email and minimum 6-character password.' };
+    if (!email || !email.includes('@') || password.length < 8) {
+      return { user: null, error: 'Please enter a valid email and minimum 8-character password.' };
     }
 
     try {
@@ -141,7 +95,7 @@ class PostgresClientService {
 
       const data = await res.json();
       if (res.ok && data.user) {
-        setStorage(LOCAL_AUTH_KEY, JSON.stringify(data.user));
+        this.cachedUser = data.user;
         return { user: data.user, error: null };
       }
 
@@ -158,7 +112,7 @@ class PostgresClientService {
     } catch {
       // ignore
     }
-    removeStorage(LOCAL_AUTH_KEY);
+    this.cachedUser = null;
   }
 
   // ==========================================
@@ -171,9 +125,6 @@ class PostgresClientService {
 
     try {
       const res = await fetch('/api/batches', {
-        headers: {
-          'x-user-id': currentUser.id,
-        },
         credentials: 'include',
       });
 
@@ -225,7 +176,6 @@ class PostgresClientService {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-user-id': currentUser.id,
         },
         body: JSON.stringify(input),
         credentials: 'include',
@@ -320,7 +270,6 @@ class PostgresClientService {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-user-id': currentUser.id,
         },
         body: JSON.stringify({ note: note.trim(), noteType }),
         credentials: 'include',

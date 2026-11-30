@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, initDatabase, isDatabaseConfigured } from '@/lib/db';
+import { getAuthenticatedUserId } from '@/lib/security';
 import { CropBatch } from '@/types';
 
 export async function GET(
@@ -7,6 +8,11 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const userId = await getAuthenticatedUserId(req);
+    if (!userId) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const { id } = await params;
     if (!id) {
       return NextResponse.json({ error: 'Missing batch id' }, { status: 400 });
@@ -23,9 +29,9 @@ export async function GET(
               quantity_kg, harvest_date, farm_location, notes, status, seal_signature,
               created_at, updated_at
        FROM crop_batches
-       WHERE id = $1 OR batch_id = $1
+       WHERE (id = $1 OR batch_id = $1) AND user_id = $2
        LIMIT 1`,
-      [id]
+      [id, userId]
     );
 
     if (rows.length === 0) {
@@ -51,9 +57,9 @@ export async function GET(
       updated_at: new Date(r.updated_at).toISOString(),
     };
 
-    return NextResponse.json({ batch });
-  } catch (err: any) {
+    return NextResponse.json({ batch }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (err) {
     console.error('[API /api/batches/[id] GET Error]', err);
-    return NextResponse.json({ error: err.message || 'Failed to fetch batch' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to fetch batch.' }, { status: 500 });
   }
 }

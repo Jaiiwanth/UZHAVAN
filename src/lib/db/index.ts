@@ -328,35 +328,83 @@ export async function initDatabase(): Promise<boolean> {
 // CRYPTOGRAPHIC UTILITIES (PASSWORD & SESSION)
 // ==========================================
 
-const SESSION_SECRET = process.env.SESSION_SECRET || 'uzhavar-os-secret-key-2026-tnoalp-production-grade';
+const globalForSecret = globalThis as unknown as {
+  ephemeralSessionSecret?: string;
+};
+
+function getSessionSecret(): string {
+  const configured = process.env.SESSION_SECRET;
+  if (configured && configured.length >= 32) {
+    return configured;
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('SESSION_SECRET environment variable must be set (>= 32 characters) in production.');
+  }
+
+  if (!globalForSecret.ephemeralSessionSecret) {
+    globalForSecret.ephemeralSessionSecret = crypto.randomBytes(32).toString('hex');
+  }
+  return globalForSecret.ephemeralSessionSecret;
+}
+
+const PBKDF2_ITERATIONS = 120_000;
 
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.pbkdf2Sync(password, salt, 1000, 64, 'sha512').toString('hex');
-  return `${salt}:${hash}`;
+  const hash = crypto.pbkdf2Sync(password, salt, PBKDF2_ITERATIONS, 64, 'sha512').toString('hex');
+  return `pbkdf2_${PBKDF2_ITERATIONS}:${salt}:${hash}`;
 }
 
 export function verifyPassword(password: string, storedHash: string): boolean {
-  const [salt, originalHash] = storedHash.split(':');
+  const parts = storedHash.split(':');
+  let iterations = 1000;
+  let salt: string | undefined;
+  let originalHash: string | undefined;
+
+  if (parts.length === 3 && parts[0].startsWith('pbkdf2_')) {
+    const parsedIter = Number(parts[0].replace('pbkdf2_', ''));
+    if (!Number.isFinite(parsedIter) || parsedIter < 1000) return false;
+    iterations = parsedIter;
+    salt = parts[1];
+    originalHash = parts[2];
+  } else if (parts.length === 2) {
+    salt = parts[0];
+    originalHash = parts[1];
+  }
+
   if (!salt || !originalHash) return false;
-  const hash = crypto.pbkdf2Sync(password, salt, 1000, 64, 'sha512').toString('hex');
-  return hash === originalHash;
+
+  const derived = crypto.pbkdf2Sync(password, salt, iterations, 64, 'sha512');
+  const expected = Buffer.from(originalHash, 'hex');
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
 }
 
 export function createSessionToken(userId: string): string {
-  const payload = Buffer.from(JSON.stringify({ userId, exp: Date.now() + 7 * 24 * 3600 * 1000 })).toString('base64');
-  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('hex');
+  const secret = getSessionSecret();
+  const payload = Buffer.from(
+    JSON.stringify({ userId, exp: Date.now() + 7 * 24 * 3600 * 1000 })
+  ).toString('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(payload).digest('hex');
   return `${payload}.${sig}`;
 }
 
 export function verifySessionToken(token: string): string | null {
   try {
+    const secret = getSessionSecret();
     const [payload, sig] = token.split('.');
     if (!payload || !sig) return null;
-    const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('hex');
-    if (expectedSig !== sig) return null;
-    const data = JSON.parse(Buffer.from(payload, 'base64').toString('utf8'));
-    if (data.exp < Date.now()) return null;
+    const expectedSig = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+    const sigBuf = Buffer.from(sig, 'hex');
+    const expectedBuf = Buffer.from(expectedSig, 'hex');
+    if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+      return null;
+    }
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!data?.userId || typeof data.exp !== 'number' || data.exp < Date.now()) {
+      return null;
+    }
     return data.userId;
   } catch {
     return null;

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, initDatabase, isDatabaseConfigured } from '@/lib/db';
+import { getAuthenticatedUserId, resolveOwnedBatchId } from '@/lib/security';
 import { ChainStage } from '@/types';
 
 export async function GET(
@@ -7,6 +8,11 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const userId = await getAuthenticatedUserId(req);
+    if (!userId) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const { id } = await params;
     if (!id) {
       return NextResponse.json({ error: 'Missing batch id' }, { status: 400 });
@@ -18,12 +24,10 @@ export async function GET(
 
     await initDatabase();
 
-    // The id parameter could be batch UUID id or user-friendly batch_id (UZH-...)
-    const batchRows = await query<any>(
-      `SELECT id FROM crop_batches WHERE id = $1 OR batch_id = $1 LIMIT 1`,
-      [id]
-    );
-    const resolvedBatchId = batchRows.length > 0 ? batchRows[0].id : id;
+    const resolvedBatchId = await resolveOwnedBatchId(id, userId);
+    if (!resolvedBatchId) {
+      return NextResponse.json({ error: 'Batch not found' }, { status: 404 });
+    }
 
     const rows = await query<any>(
       `SELECT id, batch_id, stage_order, stage_type, stage_name, node_name, node_name_tamil,
@@ -58,9 +62,9 @@ export async function GET(
       created_at: new Date(r.created_at).toISOString(),
     }));
 
-    return NextResponse.json({ stages });
-  } catch (err: any) {
+    return NextResponse.json({ stages }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (err) {
     console.error('[API /api/batches/[id]/stages Error]', err);
-    return NextResponse.json({ error: err.message || 'Failed to fetch stages' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to fetch stages.' }, { status: 500 });
   }
 }

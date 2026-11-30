@@ -153,7 +153,7 @@ export default function LoginPage() {
               className={`flex-1 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
                 mode === 'signin'
                   ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-white/60 hover:text-white'
+                  : 'text-slate-500 hover:text-slate-900'
               }`}
             >
               {isTa ? 'உள்நுழைக' : 'Sign In'}
@@ -167,7 +167,7 @@ export default function LoginPage() {
               className={`flex-1 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
                 mode === 'signup'
                   ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-white/60 hover:text-white'
+                  : 'text-slate-500 hover:text-slate-900'
               }`}
             >
               {isTa ? 'பதிவு செய்க' : 'Create Account'}
@@ -224,14 +224,20 @@ export default function LoginPage() {
               <input
                 type="password"
                 required
-                minLength={6}
+                minLength={mode === 'signup' ? 8 : 6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
                 className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2.5 text-xs text-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900 transition-all"
               />
               <span className="text-[10px] text-slate-400 mt-1 block">
-                {isTa ? 'குறைந்தபட்சம் 6 எழுத்துக்கள்' : 'Minimum 6 characters'}
+                {mode === 'signup'
+                  ? isTa
+                    ? 'குறைந்தபட்சம் 8 எழுத்துக்கள்'
+                    : 'Minimum 8 characters'
+                  : isTa
+                  ? 'உங்கள் கடவுச்சொல்லை உள்ளிடவும்'
+                  : 'Enter your account password'}
               </span>
             </div>
 

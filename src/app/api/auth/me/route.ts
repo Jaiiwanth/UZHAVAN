@@ -42,9 +42,9 @@ export async function GET(req: NextRequest) {
       phone: u.phone || '',
     };
 
-    return NextResponse.json({ user });
-  } catch (err: any) {
+    return NextResponse.json({ user }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (err) {
     console.error('[API /api/auth/me Error]', err);
-    return NextResponse.json({ user: null });
+    return NextResponse.json({ user: null }, { headers: { 'Cache-Control': 'no-store' } });
   }
 }

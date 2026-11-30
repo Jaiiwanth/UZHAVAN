@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { query, initDatabase, verifySessionToken } from '@/lib/db';
-import { cookies } from 'next/headers';
+import { query, initDatabase } from '@/lib/db';
+import { checkRateLimit, getAuthenticatedUserId, getClientIp, sanitizeText } from '@/lib/security';
 import { CropBatch } from '@/types';
 import crypto from 'crypto';
 
@@ -8,7 +8,7 @@ function generateBatchId(): string {
   const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
   let randomPart = '';
   for (let i = 0; i < 6; i++) {
-    randomPart += chars.charAt(Math.floor(Math.random() * chars.length));
+    randomPart += chars.charAt(crypto.randomInt(chars.length));
   }
   return `UZH-2026-${randomPart}`;
 }
@@ -17,26 +17,6 @@ function generateSha256Sig(batchId: string, crop: string, qty: number): string {
   const timestamp = new Date().toISOString();
   const raw = `${batchId}:${crop}:${qty}kg:${timestamp}`;
   return 'SHA256:' + crypto.createHash('sha256').update(raw).digest('hex').substring(0, 16).toUpperCase();
-}
-
-async function getAuthenticatedUserId(req: NextRequest): Promise<string | null> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get('uzhavar_session')?.value;
-  if (token) {
-    const verified = verifySessionToken(token);
-    if (verified) return verified;
-  }
-
-  // Fallback to Authorization or x-user-id header
-  const authHeader = req.headers.get('authorization');
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    const verified = verifySessionToken(authHeader.substring(7));
-    if (verified) return verified;
-  }
-  const directUserId = req.headers.get('x-user-id');
-  if (directUserId) return directUserId;
-
-  return null;
 }
 
 export async function GET(req: NextRequest) {
@@ -76,15 +56,24 @@ export async function GET(req: NextRequest) {
       updated_at: new Date(r.updated_at).toISOString(),
     }));
 
-    return NextResponse.json({ batches, configured: true });
-  } catch (err: any) {
+    return NextResponse.json({ batches, configured: true }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (err) {
     console.error('[API /api/batches GET Error]', err);
-    return NextResponse.json({ error: err.message || 'Failed to fetch batches' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to fetch batches.' }, { status: 500 });
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req);
+    const rate = checkRateLimit(`batch-create:${ip}`, 30, 60 * 1000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Please try again shortly.' },
+        { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } }
+      );
+    }
+
     await initDatabase();
 
     const userId = await getAuthenticatedUserId(req);
@@ -93,25 +82,33 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { cropName, cropNameTamil, quantityKg, variety, grade, harvestDate, farmLocation, initialNote } = body;
+    const cropName = sanitizeText(body?.cropName, 120);
+    const cropNameTamil = sanitizeText(body?.cropNameTamil, 120);
+    const variety = sanitizeText(body?.variety, 120);
+    const grade = sanitizeText(body?.grade, 60);
+    const farmLocation = sanitizeText(body?.farmLocation, 240);
+    const initialNote = sanitizeText(body?.initialNote, 2000);
+    const harvestDate = typeof body?.harvestDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.harvestDate)
+      ? body.harvestDate
+      : new Date().toISOString().split('T')[0];
 
-    if (!cropName || typeof cropName !== 'string' || cropName.trim().length === 0) {
+    if (!cropName) {
       return NextResponse.json({ error: 'Crop or produce name is required.' }, { status: 400 });
     }
 
-    const qty = Number(quantityKg);
-    if (isNaN(qty) || qty <= 0) {
+    const qty = Number(body?.quantityKg);
+    if (!Number.isFinite(qty) || qty <= 0 || qty > 10_000_000) {
       return NextResponse.json({ error: 'Valid positive quantity in kilograms is required.' }, { status: 400 });
     }
 
     const batchId = generateBatchId();
     const sealSignature = generateSha256Sig(batchId, cropName, qty);
     const id = crypto.randomUUID();
-    const finalHarvestDate = harvestDate || new Date().toISOString().split('T')[0];
-    const finalVariety = variety?.trim() || 'Local Standard';
-    const finalGrade = grade?.trim() || 'Grade A';
-    const finalLocation = farmLocation?.trim() || 'Salem Agro Cluster';
-    const finalCropTamil = cropNameTamil?.trim() || cropName.trim();
+    const finalHarvestDate = harvestDate;
+    const finalVariety = variety || 'Local Standard';
+    const finalGrade = grade || 'Grade A';
+    const finalLocation = farmLocation || 'Salem Agro Cluster';
+    const finalCropTamil = cropNameTamil || cropName;
 
     // 1. Insert Batch into PostgreSQL
     await query(
@@ -164,8 +161,8 @@ export async function POST(req: NextRequest) {
     };
 
     return NextResponse.json({ batch: newBatch, success: true }, { status: 201 });
-  } catch (err: any) {
+  } catch (err) {
     console.error('[API /api/batches POST Error]', err);
-    return NextResponse.json({ error: err.message || 'Failed to create batch' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to create batch.' }, { status: 500 });
   }
 }
