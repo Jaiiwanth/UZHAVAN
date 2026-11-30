@@ -1,21 +1,30 @@
-# UZHAVAR OS
+<div align="center">
+
+<img src="https://raw.githubusercontent.com/Jaiiwanth/jaiiwanth/main/assets/uzhavan.png" alt="ＵＺＨＡＶＡＮ // AGRI-CHAIN INTELLIGENCE — cyberpunk project banner" width="100%" />
+
+<h1>ＵＺＨＡＶＡＮ // AGRI-CHAIN INTELLIGENCE</h1>
+<sub>ＥＮＧＩＮＥＥＲＩＮＧ // ＢＵＩＬＤ // ＥＸＰＥＲＩＭＥＮＴ</sub>
+
+</div>
+
+---
 
 A bilingual (English & தமிழ்) agricultural supply-chain and crop-batch tracking web application built with Next.js, TypeScript, and PostgreSQL.
 
 Producers can register harvest lots, generate SHA-256 sealed batch passports (`UZH-2026-XXXXXX`), log confidential field notes, and inspect gross-to-net price realization across farm-gate, aggregation, mandi, and retail stages.
 
-## Screenshots
+## ◈ ＳＣＲＥＥＮＳＨＯＴＳ
 
-### Farmer Dashboard
+### ◈ ＦＡＲＭＥＲ ＤＡＳＨＢＯＡＲＤ
 ![Farmer Dashboard](docs/screenshots/dashboard.png)
 
-### Simulation Workbench — Compare Alternative Dispatch Channels
+### ◈ ＳＩＭＵＬＡＴＩＯＮ ＷＯＲＫＢＥＮＣＨ — ＣＯＭＰＡＲＥ ＡＬＴＥＲＮＡＴＩＶＥ ＤＩＳＰＡＴＣＨ ＣＨＡＮＮＥＬＳ
 ![Simulation Workbench](docs/screenshots/simulation-workbench.jpg)
 
-### Autonomous Decision Cockpit — The Farmer Decides
+### ◈ ＡＵＴＯＮＯＭＯＵＳ ＤＥＣＩＳＩＯＮ ＣＯＣＫＰＩＴ — ＴＨＥ ＦＡＲＭＥＲ ＤＥＣＩＤＥＳ
 ![Autonomous Decision Cockpit](docs/screenshots/decision-cockpit.jpg)
 
-## Key Capabilities
+## ◈ ＫＥＹ ＣＡＰＡＢＩＬＩＴＩＥＳ
 
 - **Batch Registration & Crop Passport**: Create produce lots with weight, variety, grade, and farm location, sealed with a SHA-256 hash and shareable QR passport.
 - **Supply Chain & Price Breakdown**: Track custody stages from farm gate to retail and inspect logistics, wastage, and market deductions.
@@ -23,7 +32,7 @@ Producers can register harvest lots, generate SHA-256 sealed batch passports (`U
 - **Confidential Field Notes**: Record producer notes scoped strictly to the authenticated account.
 - **Bilingual Interface**: Full English and Tamil (`தமிழ்`) UI support.
 
-## Privacy & Security
+## ◈ ＰＲＩＶＡＣＹ & ＳＥＣＵＲＩＴＹ
 
 See [SECURITY.md](SECURITY.md) for the full threat model and deployment checklist.
 
@@ -33,21 +42,21 @@ See [SECURITY.md](SECURITY.md) for the full threat model and deployment checklis
 - **Zero Client PII Storage**: User profile data is never written to `localStorage`.
 - **Hardened HTTP Headers**: `Content-Security-Policy`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `Permissions-Policy`, `Strict-Transport-Security`, and `X-Robots-Tag: noindex, nofollow, noarchive` (plus `robots.txt`).
 
-## Tech Stack
+## ◈ ＴＥＣＨ ＳＴＡＣＫ
 
 - **Frontend**: Next.js 16 (App Router), React 19, TypeScript 5, Tailwind CSS v4
 - **Database**: PostgreSQL (`pg`) with automatic `pg-mem` local fallback for development
 - **Auth & Crypto**: Node.js `crypto` (PBKDF2-SHA512, HMAC-SHA256, `timingSafeEqual`)
 
-## Getting Started
+## ◈ ＧＥＴＴＩＮＧ ＳＴＡＲＴＥＤ
 
-### Prerequisites
+### ◈ ＰＲＥＲＥＱＵＩＳＩＴＥＳ
 
 - Node.js 20+
 - npm
 - PostgreSQL (optional for local development; falls back to local `pg-mem` storage if `DATABASE_URL` is unset)
 
-### Setup
+### ◈ ＳＥＴＵＰ
 
 1. Clone the repository and install dependencies:
    ```bash
@@ -77,7 +86,7 @@ See [SECURITY.md](SECURITY.md) for the full threat model and deployment checklis
    ```
    Open [http://localhost:3000](http://localhost:3000).
 
-## Scripts
+## ◈ ＳＣＲＩＰＴＳ
 
 | Command | Description |
 | --- | --- |
@@ -87,7 +96,7 @@ See [SECURITY.md](SECURITY.md) for the full threat model and deployment checklis
 | `npm run start` | Start production server |
 | `npm run lint` | Run ESLint |
 
-## Project Layout
+## ◈ ＰＲＯＪＥＣＴ ＬＡＹＯＵＴ
 
 ```text
 src/
